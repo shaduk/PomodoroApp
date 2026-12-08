@@ -48,12 +48,24 @@ struct DailyStats: Codable, Equatable {
     var focusedSeconds: TimeInterval = 0
 }
 
+struct ScreenCheckSchedule {
+    var nextCheckAt = Date.distantFuture
+    var observedWindow: FrontWindowIdentity?
+
+    mutating func isDue(at now: Date, recoveryWindow: FrontWindowIdentity?) -> Bool {
+        if let recoveryWindow, recoveryWindow != observedWindow {
+            observedWindow = recoveryWindow
+            return true
+        }
+        return now >= nextCheckAt
+    }
+}
+
 @MainActor
 final class FocusController: ObservableObject {
     private static let focusedCheckInterval: TimeInterval = 5
     private static let confirmingCheckInterval: TimeInterval = 2
     private static let distractedCheckInterval: TimeInterval = 5
-    private static let verdictReuseLimit: TimeInterval = 60
 
     private static let goalKey = "focusGoal"
     private static let durationsKey = "timerDurations"
@@ -92,11 +104,11 @@ final class FocusController: ObservableObject {
     private var tracker = DistractionTracker()
     private var sessionID = UUID()
     private var sessionFocusLength: TimeInterval = 0
-    private var lastModelResult: (fingerprint: ScreenFingerprint, assessment: ScreenAssessment, date: Date)?
+    private var assessmentCache = ScreenAssessmentCache()
     private var distractedSeconds: TimeInterval = 0
     private var distractionStartedAt: Date?
     private var nudges = 0
-    private var nextCheckAt = Date.distantFuture
+    private var checkSchedule = ScreenCheckSchedule()
     private var isChecking = false
     private var recheckRequested = false
     private var consecutiveFailures = 0
@@ -138,14 +150,14 @@ final class FocusController: ObservableObject {
         timer.start(.focus, durations: durations, at: now)
         pauseReason = nil
         tracker.reset()
-        lastModelResult = nil
+        assessmentCache = ScreenAssessmentCache()
         distractedSeconds = 0
         distractionStartedAt = nil
         nudges = 0
         consecutiveFailures = 0
         prompt = nil
         checkState = .waiting
-        nextCheckAt = now.addingTimeInterval(2)
+        checkSchedule = ScreenCheckSchedule(nextCheckAt: now.addingTimeInterval(2))
         setKeepsTimerAccurate(true)
 
         judgeAvailability = ScreenJudge.availability
@@ -294,7 +306,10 @@ final class FocusController: ObservableObject {
            pauseReason != .user,
            pauseReason != .away,
            !isChecking,
-           now >= nextCheckAt {
+           checkSchedule.isDue(
+               at: now,
+               recoveryWindow: pauseReason == .distraction ? FrontWindowCapture.currentWindow : nil
+           ) {
             isChecking = true
             Task { [weak self] in
                 await self?.runCheck()
@@ -431,15 +446,32 @@ final class FocusController: ObservableObject {
                 return
             }
 
-            let assessment = try await assessment(for: snapshot)
+            let result = try await assessment(for: snapshot)
 
             // The session may have ended or restarted while the model was running.
             guard checkedSession == sessionID, timer.phase == .focus else {
                 return
             }
 
+            guard try await isCurrent(snapshot, from: app),
+                  FrontWindowCapture.currentWindow == snapshot.window else {
+                requestCheck(after: 0)
+                return
+            }
+
+            guard checkedSession == sessionID,
+                  timer.phase == .focus,
+                  pauseReason != .user,
+                  pauseReason != .away else {
+                return
+            }
+
             consecutiveFailures = 0
-            apply(assessment)
+            if result.wasGenerated {
+                assessmentCache.store(result.assessment, for: snapshot.fingerprint)
+            }
+            checkSchedule.observedWindow = snapshot.window
+            apply(result.assessment)
         } catch {
             guard checkedSession == sessionID else {
                 return
@@ -455,11 +487,11 @@ final class FocusController: ObservableObject {
         }
     }
 
-    private func assessment(for snapshot: FrontWindowSnapshot) async throws -> ScreenAssessment {
-        if let lastModelResult,
-           Date().timeIntervalSince(lastModelResult.date) < Self.verdictReuseLimit,
-           lastModelResult.fingerprint.closelyMatches(snapshot.fingerprint) {
-            return lastModelResult.assessment
+    private func assessment(
+        for snapshot: FrontWindowSnapshot
+    ) async throws -> (assessment: ScreenAssessment, wasGenerated: Bool) {
+        if let cached = assessmentCache.assessment(for: snapshot.fingerprint) {
+            return (cached, false)
         }
 
         let start = ProcessInfo.processInfo.systemUptime
@@ -468,8 +500,20 @@ final class FocusController: ObservableObject {
         let verdict = assessment.verdict == .focused ? "focused" : "distracted"
 
         logger.info("Screen check: \(verdict, privacy: .public) in \(milliseconds, privacy: .public) ms")
-        lastModelResult = (snapshot.fingerprint, assessment, Date())
-        return assessment
+        return (assessment, true)
+    }
+
+    private func isCurrent(
+        _ snapshot: FrontWindowSnapshot,
+        from app: NSRunningApplication
+    ) async throws -> Bool {
+        guard let currentApp = NSWorkspace.shared.frontmostApplication,
+              currentApp.processIdentifier == app.processIdentifier,
+              let currentSnapshot = try await FrontWindowCapture.capture(of: currentApp) else {
+            return false
+        }
+
+        return snapshot.fingerprint.closelyMatches(currentSnapshot.fingerprint)
     }
 
     private func apply(_ assessment: ScreenAssessment) {
@@ -545,7 +589,7 @@ final class FocusController: ObservableObject {
         let backoff = pow(2, Double(min(consecutiveFailures, 4)))
         let delay = recheckRequested ? 1 : min(120, interval * backoff)
         recheckRequested = false
-        nextCheckAt = Date().addingTimeInterval(delay)
+        checkSchedule.nextCheckAt = Date().addingTimeInterval(delay)
     }
 
     private func requestCheck(after delay: TimeInterval) {
@@ -556,16 +600,16 @@ final class FocusController: ObservableObject {
         if isChecking {
             recheckRequested = true
         } else {
-            nextCheckAt = min(nextCheckAt, Date().addingTimeInterval(delay))
+            checkSchedule.nextCheckAt = min(checkSchedule.nextCheckAt, Date().addingTimeInterval(delay))
         }
     }
 
     private func resetChecks() {
         pauseReason = nil
         tracker.reset()
-        lastModelResult = nil
+        assessmentCache = ScreenAssessmentCache()
         distractionStartedAt = nil
-        nextCheckAt = .distantFuture
+        checkSchedule = ScreenCheckSchedule()
         checkState = .idle
     }
 

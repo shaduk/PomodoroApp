@@ -25,7 +25,13 @@ struct ScreenFingerprint: Equatable {
     }
 }
 
+struct FrontWindowIdentity: Equatable {
+    let id: CGWindowID
+    let title: String?
+}
+
 struct FrontWindowSnapshot {
+    let window: FrontWindowIdentity
     let appName: String
     let windowTitle: String?
     let image: CGImage
@@ -43,15 +49,23 @@ enum FrontWindowCaptureError: LocalizedError {
 enum FrontWindowCapture {
     private static let maximumSide: CGFloat = 1280
 
+    static var currentWindow: FrontWindowIdentity? {
+        guard let app = NSWorkspace.shared.frontmostApplication,
+              app.processIdentifier != ProcessInfo.processInfo.processIdentifier else {
+            return nil
+        }
+        return frontmostWindow(of: app.processIdentifier)
+    }
+
     /// Captures the app's frontmost window, or returns nil when it has no visible window.
     static func capture(of app: NSRunningApplication) async throws -> FrontWindowSnapshot? {
-        guard let windowID = frontmostWindowID(of: app.processIdentifier) else {
+        guard let identity = frontmostWindow(of: app.processIdentifier) else {
             return nil
         }
 
         let content = try await shareableContent()
 
-        guard let window = content.windows.first(where: { $0.windowID == windowID }) else {
+        guard let window = content.windows.first(where: { $0.windowID == identity.id }) else {
             return nil
         }
 
@@ -61,6 +75,7 @@ enum FrontWindowCapture {
         let appIdentifier = app.bundleIdentifier ?? app.localizedName ?? "unknown"
 
         return FrontWindowSnapshot(
+            window: identity,
             appName: app.localizedName ?? appIdentifier,
             windowTitle: windowTitle,
             image: image,
@@ -71,7 +86,7 @@ enum FrontWindowCapture {
         )
     }
 
-    private static func frontmostWindowID(of processIdentifier: pid_t) -> CGWindowID? {
+    private static func frontmostWindow(of processIdentifier: pid_t) -> FrontWindowIdentity? {
         // On-screen windows are listed from front to back.
         let windows = CGWindowListCopyWindowInfo(
             [.optionOnScreenOnly, .excludeDesktopElements],
@@ -89,7 +104,7 @@ enum FrontWindowCapture {
                 continue
             }
 
-            return windowID
+            return FrontWindowIdentity(id: windowID, title: info[kCGWindowName as String] as? String)
         }
 
         return nil

@@ -40,10 +40,13 @@ only needed to run the XCTest suite.
   entertainment, gaming, or shopping that doesn't relate to the goal, so work
   tools, work chat, email, and learning material never pause the timer.
 - After a possible distraction, the app checks again about 2 seconds later.
-  Both checks must see a distraction before the timer pauses. Once paused,
-  the screen is checked every 5 seconds so the timer resumes quickly.
-- If the window hasn't visibly changed, the previous verdict is reused for up
-  to a minute instead of asking the model again.
+  Both checks must see a distraction before the timer pauses. While paused,
+  the app looks for a changed front window or tab title every second and
+  starts a check when it notices one. It still checks about every 5 seconds
+  if neither changes. A single verified focused result resumes the timer.
+- Returning to a recently checked work screen can skip another model call.
+  Within a session, the last focused and distracted verdicts can be reused
+  for up to a minute if the window title and visual fingerprint still match.
 - Focus time pauses while the Mac is asleep or locked.
 - The panel shows today's completed sessions and focused minutes, and the last
   session's focus score.

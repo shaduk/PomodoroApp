@@ -7,6 +7,30 @@ struct ScreenAssessment: Equatable {
     let activity: String
 }
 
+struct ScreenAssessmentCache {
+    private struct Entry {
+        let fingerprint: ScreenFingerprint
+        let assessment: ScreenAssessment
+        let date: Date
+    }
+
+    private var entries: [Entry] = []
+
+    func assessment(for fingerprint: ScreenFingerprint, at now: Date = Date()) -> ScreenAssessment? {
+        entries.first {
+            now.timeIntervalSince($0.date) < 60 && $0.fingerprint.closelyMatches(fingerprint)
+        }?.assessment
+    }
+
+    mutating func store(_ assessment: ScreenAssessment, for fingerprint: ScreenFingerprint, at now: Date = Date()) {
+        // Keep the last work screen across a distraction, but never retain conflicting verdicts for one window key.
+        entries.removeAll {
+            $0.assessment.verdict == assessment.verdict || $0.fingerprint.windowKey == fingerprint.windowKey
+        }
+        entries.append(Entry(fingerprint: fingerprint, assessment: assessment, date: now))
+    }
+}
+
 enum ScreenJudgeAvailability: Equatable {
     case ready
     case unavailable(String)

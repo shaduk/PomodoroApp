@@ -103,3 +103,40 @@ final class ScreenJudgeRuleTests: XCTestCase {
         XCTAssertEqual(ScreenJudge.verdict(category: "learning material", relatedToGoal: "no"), .focused)
     }
 }
+
+final class ReturnToWorkTests: XCTestCase {
+    func testAppOrTabSwitchChecksBeforeThePeriodicDeadline() {
+        let now = Date()
+        let deadline = now.addingTimeInterval(5)
+        let shop = FrontWindowIdentity(id: 1, title: "Shop")
+        let workTab = FrontWindowIdentity(id: 1, title: "Document")
+        let workWindow = FrontWindowIdentity(id: 2, title: "Document")
+        var schedule = ScreenCheckSchedule(nextCheckAt: deadline, observedWindow: shop)
+
+        XCTAssertFalse(schedule.isDue(at: now, recoveryWindow: shop))
+        XCTAssertTrue(schedule.isDue(at: now, recoveryWindow: workTab))
+        XCTAssertFalse(schedule.isDue(at: now, recoveryWindow: workTab))
+        XCTAssertTrue(schedule.isDue(at: now, recoveryWindow: workWindow))
+        XCTAssertFalse(schedule.isDue(at: now, recoveryWindow: nil))
+        XCTAssertTrue(schedule.isDue(at: deadline, recoveryWindow: workWindow))
+    }
+
+    func testReturningToWorkReusesOnlyAFreshMatchingAssessment() {
+        let start = Date()
+        let work = ScreenFingerprint(windowKey: "Document", luminance: [10])
+        let shop = ScreenFingerprint(windowKey: "Shop", luminance: [10])
+        let focused = ScreenAssessment(verdict: .focused, activity: "Writing")
+        let distracted = ScreenAssessment(verdict: .distracted, activity: "Shopping")
+        var cache = ScreenAssessmentCache()
+        cache.store(focused, for: work, at: start)
+        cache.store(distracted, for: shop, at: start.addingTimeInterval(5))
+
+        XCTAssertEqual(cache.assessment(for: work, at: start.addingTimeInterval(10)), focused)
+        XCTAssertNil(cache.assessment(for: work, at: start.addingTimeInterval(60)))
+
+        let changed = ScreenFingerprint(windowKey: work.windowKey, luminance: [200])
+        XCTAssertNil(cache.assessment(for: changed, at: start.addingTimeInterval(10)))
+        cache.store(distracted, for: changed, at: start.addingTimeInterval(11))
+        XCTAssertNil(cache.assessment(for: work, at: start.addingTimeInterval(12)))
+    }
+}
