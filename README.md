@@ -1,0 +1,109 @@
+# Pomodoro
+
+A small macOS menu-bar Pomodoro timer that notices distractions. During a
+focus session it checks screenshots of your frontmost window with Apple's
+on-device Apple Intelligence model. If the screen shows something like social
+media, news, video, games, or shopping that isn't related to what you said you
+are working on, the timer pauses and a "Back to work?" card appears. The timer
+resumes as soon as you're back on task.
+
+## Privacy
+
+- Screenshots are judged on this Mac by Apple's on-device model.
+- Screenshots stay in memory; they are never saved, logged, or sent anywhere.
+- Only the verdict and timing of each check are logged, never what was on screen.
+- There is no account, server, or analytics.
+
+## Requirements
+
+- macOS 27 or later
+- A Mac with Apple Intelligence turned on (Apple Silicon)
+- Screen Recording permission
+
+Without Apple Intelligence the timer still works, but screen checks are off and
+the panel says why.
+
+The source builds with the Apple Command Line Tools. A full Xcode install is
+only needed to run the XCTest suite.
+
+## How it works
+
+- Start a session from the menu bar, optionally typing what you're working on.
+  The goal lets tutorials or posts about your topic count as focused.
+- Sessions follow the classic cycle: 25-minute focus, 5-minute break, and a
+  15-minute long break after every fourth session. Lengths are adjustable
+  under **Timer lengths**.
+- During focus, the frontmost window is checked about every 5 seconds and
+  shortly after you switch apps. Screen checks are off during breaks.
+- The model only names the kind of content and whether it relates to your
+  goal. A screen counts as a distraction only when it is social media, news,
+  entertainment, gaming, or shopping that doesn't relate to the goal, so work
+  tools, work chat, email, and learning material never pause the timer.
+- After a possible distraction, the app checks again about 2 seconds later.
+  Both checks must see a distraction before the timer pauses. Once paused,
+  the screen is checked every 5 seconds so the timer resumes quickly.
+- If the window hasn't visibly changed, the previous verdict is reused for up
+  to a minute instead of asking the model again.
+- Focus time pauses while the Mac is asleep or locked.
+- The panel shows today's completed sessions and focused minutes, and the last
+  session's focus score.
+
+Detection is probabilistic and judges only the frontmost window. The app name
+and window title are passed to the model alongside the screenshot.
+
+## Build and run
+
+```bash
+./Scripts/package-app.sh
+open .build/app.noindex/Pomodoro.app
+```
+
+The app is built in a hidden `.noindex` folder that Spotlight skips, so the
+build copy doesn't appear next to an installed copy in Spotlight or the Apps
+view. For everyday use, install it from the DMG (see below).
+
+On first launch, macOS asks once for Screen Recording access, which also adds
+the app to **System Settings → Privacy & Security → Screen & System Audio
+Recording**. After enabling it, choose **Quit & Reopen** in the panel.
+
+## Automation
+
+```bash
+open -g "com.shadkhan.pomodoro://start?goal=Write%20the%20Q4%20report"
+open -g "com.shadkhan.pomodoro://stop"
+```
+
+## Signing and packaging
+
+Local builds are signed with a self-signed certificate that
+`Scripts/local-signing-identity.sh` creates on first use, in its own keychain
+(`~/Library/Keychains/pomodoro-local-signing.keychain-db`, kept off the
+keychain search list; its password is stored in your login keychain). Reusing
+the certificate keeps the Screen Recording permission across rebuilds.
+
+To build an installer:
+
+```bash
+./Scripts/package-dmg.sh
+```
+
+Builds for other people must use an Apple Developer ID and be notarized:
+
+```bash
+SIGNING_IDENTITY="Developer ID Application: Your Name (TEAMID)" ./Scripts/package-dmg.sh
+```
+
+To remove the local signing identity:
+
+```bash
+security delete-keychain ~/Library/Keychains/pomodoro-local-signing.keychain-db
+security delete-generic-password -s com.shadkhan.Pomodoro.local-signing
+```
+
+## Tests
+
+With Xcode installed:
+
+```bash
+swift test
+```

@@ -1,0 +1,105 @@
+import XCTest
+@testable import Pomodoro
+
+final class PomodoroTimerTests: XCTestCase {
+    private let durations = TimerDurations(focusMinutes: 25, shortBreakMinutes: 5, longBreakMinutes: 15)
+    private let start = Date(timeIntervalSince1970: 1_000)
+
+    func testPausingStopsTheCountdown() {
+        var timer = PomodoroTimer()
+        timer.start(.focus, durations: durations, at: start)
+        timer.pause(at: start.addingTimeInterval(60))
+
+        XCTAssertEqual(timer.remaining(at: start.addingTimeInterval(600)), 24 * 60)
+
+        timer.resume(at: start.addingTimeInterval(600))
+        XCTAssertEqual(timer.remaining(at: start.addingTimeInterval(660)), 23 * 60)
+    }
+
+    func testPausedTimerNeverFinishes() {
+        var timer = PomodoroTimer()
+        timer.start(.focus, durations: durations, at: start)
+        timer.pause(at: start)
+
+        XCTAssertFalse(timer.isFinished(at: start.addingTimeInterval(3_600)))
+    }
+
+    func testEveryFourthFocusSessionEarnsALongBreak() {
+        var timer = PomodoroTimer()
+        var breaks: [PomodoroPhase] = []
+
+        for _ in 0..<4 {
+            timer.start(.focus, durations: durations, at: start)
+            timer.finishPhase(durations: durations, at: start)
+            breaks.append(timer.phase)
+            timer.finishPhase(durations: durations, at: start)
+        }
+
+        XCTAssertEqual(breaks, [.shortBreak, .shortBreak, .shortBreak, .longBreak])
+        XCTAssertEqual(timer.phase, .idle)
+    }
+
+    func testStoppingDoesNotCountTheSession() {
+        var timer = PomodoroTimer()
+        timer.start(.focus, durations: durations, at: start)
+        timer.stop()
+
+        XCTAssertEqual(timer.completedFocusSessions, 0)
+        XCTAssertEqual(timer.sessionInCycle, 1)
+    }
+}
+
+final class DistractionTrackerTests: XCTestCase {
+    func testDistractionNeedsConsecutiveConfirmations() {
+        var tracker = DistractionTracker()
+
+        XCTAssertNil(tracker.record(.distracted))
+        XCTAssertTrue(tracker.isAwaitingConfirmation)
+        XCTAssertEqual(tracker.record(.distracted), .becameDistracted)
+    }
+
+    func testFocusedVerdictInBetweenResetsConfirmation() {
+        var tracker = DistractionTracker()
+
+        XCTAssertNil(tracker.record(.distracted))
+        XCTAssertNil(tracker.record(.focused))
+        XCTAssertNil(tracker.record(.distracted))
+        XCTAssertFalse(tracker.isDistracted)
+    }
+
+    func testOneFocusedVerdictEndsDistraction() {
+        var tracker = DistractionTracker()
+        _ = tracker.record(.distracted)
+        _ = tracker.record(.distracted)
+
+        XCTAssertEqual(tracker.record(.focused), .becameFocused)
+        XCTAssertFalse(tracker.isDistracted)
+    }
+}
+
+final class ScreenFingerprintTests: XCTestCase {
+    func testSmallChangesInTheSameWindowMatch() {
+        let original = ScreenFingerprint(windowKey: "editor", luminance: Array(repeating: 100, count: 256))
+        var typed = original.luminance
+        typed[10] = 160
+
+        XCTAssertTrue(original.closelyMatches(ScreenFingerprint(windowKey: "editor", luminance: typed)))
+    }
+
+    func testDifferentWindowsOrLargeChangesDoNotMatch() {
+        let original = ScreenFingerprint(windowKey: "editor", luminance: Array(repeating: 100, count: 256))
+
+        XCTAssertFalse(original.closelyMatches(ScreenFingerprint(windowKey: "browser", luminance: original.luminance)))
+        XCTAssertFalse(original.closelyMatches(ScreenFingerprint(windowKey: "editor", luminance: Array(repeating: 140, count: 256))))
+    }
+}
+
+final class ScreenJudgeRuleTests: XCTestCase {
+    func testOnlyUnrelatedDistractingContentIsADistraction() {
+        XCTAssertEqual(ScreenJudge.verdict(category: "social media", relatedToGoal: "no"), .distracted)
+        XCTAssertEqual(ScreenJudge.verdict(category: "entertainment", relatedToGoal: "unclear"), .distracted)
+        XCTAssertEqual(ScreenJudge.verdict(category: "entertainment", relatedToGoal: "yes"), .focused)
+        XCTAssertEqual(ScreenJudge.verdict(category: "work tool", relatedToGoal: "no"), .focused)
+        XCTAssertEqual(ScreenJudge.verdict(category: "learning material", relatedToGoal: "no"), .focused)
+    }
+}
