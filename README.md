@@ -4,8 +4,8 @@ A small macOS menu-bar Pomodoro timer that notices distractions. During a
 focus session it checks screenshots of your frontmost window with Apple's
 on-device Apple Intelligence model. If the screen shows something like social
 media, news, video, games, or shopping that isn't related to what you said you
-are working on, the timer pauses and a "Back to work?" card appears. The timer
-resumes as soon as you're back on task.
+are working on, the timer pauses and a "Back to work?" card covers at least
+half the screen. The timer resumes as soon as you're back on task.
 
 ## Privacy
 

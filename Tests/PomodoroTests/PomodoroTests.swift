@@ -140,3 +140,23 @@ final class ReturnToWorkTests: XCTestCase {
         XCTAssertNil(cache.assessment(for: work, at: start.addingTimeInterval(12)))
     }
 }
+
+final class FloatingPromptLayoutTests: XCTestCase {
+    func testPromptCoversHalfTheScreenInsideTheVisibleArea() {
+        let screen = CGRect(x: 0, y: 0, width: 1512, height: 982)
+        let visible = CGRect(x: 0, y: 70, width: 1512, height: 879)
+        let frame = FloatingPromptLayout.frame(screen: screen, visible: visible)
+
+        XCTAssertGreaterThanOrEqual(frame.width * frame.height, screen.width * screen.height / 2)
+        XCTAssertTrue(visible.contains(frame))
+        XCTAssertEqual(frame.midX, visible.midX, accuracy: 0.5)
+        XCTAssertEqual(frame.midY, visible.midY, accuracy: 0.5)
+    }
+
+    func testPromptFillsAVisibleAreaSmallerThanHalfTheScreen() {
+        let screen = CGRect(x: 1512, y: 0, width: 1000, height: 1000)
+        let visible = CGRect(x: 1512, y: 300, width: 1000, height: 400)
+
+        XCTAssertEqual(FloatingPromptLayout.frame(screen: screen, visible: visible), visible)
+    }
+}

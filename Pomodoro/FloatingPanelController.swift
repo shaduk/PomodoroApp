@@ -2,8 +2,9 @@ import AppKit
 import Combine
 import SwiftUI
 
-/// A small floating card at the top of the screen for the distraction nudge and
-/// session transitions. It never takes focus from the app the user is in.
+/// A large floating card, centered on the screen and covering at least half of it,
+/// for the distraction nudge and session transitions. It never takes focus from
+/// the app the user is in.
 @MainActor
 final class FloatingPanelController {
     private let panel: NSPanel
@@ -27,6 +28,8 @@ final class FloatingPanelController {
         panel.level = .floating
         panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+        // The panel's frame comes from FloatingPromptLayout, not from the card's content size.
+        hostingView.sizingOptions = []
         panel.contentView = hostingView
 
         cancellable = controller.$prompt
@@ -43,28 +46,45 @@ final class FloatingPanelController {
         }
 
         hostingView.rootView = FloatingPromptView(prompt: prompt, controller: controller)
-        hostingView.layoutSubtreeIfNeeded()
 
-        let size = hostingView.fittingSize
         let mouseLocation = NSEvent.mouseLocation
-        let screen = NSScreen.screens.first { NSMouseInRect(mouseLocation, $0.frame, false) }
-            ?? NSScreen.main
-
-        guard let visibleFrame = screen?.visibleFrame else {
+        guard let screen = NSScreen.screens.first(where: { NSMouseInRect(mouseLocation, $0.frame, false) })
+            ?? NSScreen.main else {
             return
         }
 
         panel.setFrame(
-            NSRect(
-                x: visibleFrame.midX - size.width / 2,
-                y: visibleFrame.maxY - size.height - 12,
-                width: size.width,
-                height: size.height
-            ),
+            FloatingPromptLayout.frame(screen: screen.frame, visible: screen.visibleFrame),
             display: true
         )
         panel.orderFrontRegardless()
         panel.invalidateShadow()
+    }
+}
+
+enum FloatingPromptLayout {
+    static let screenCoverage: CGFloat = 0.5
+
+    /// A centered frame inside the visible area (clear of the menu bar and Dock) that
+    /// covers at least half of the whole screen, or all of the visible area if that's smaller.
+    static func frame(screen: CGRect, visible: CGRect) -> CGRect {
+        let visibleArea = visible.width * visible.height
+
+        guard visibleArea > 0 else {
+            return visible
+        }
+
+        let targetArea = screen.width * screen.height * screenCoverage
+        let scale = min(1, (targetArea / visibleArea).squareRoot())
+        let width = min(visible.width, (visible.width * scale).rounded(.up))
+        let height = min(visible.height, (visible.height * scale).rounded(.up))
+
+        return CGRect(
+            x: visible.midX - width / 2,
+            y: visible.midY - height / 2,
+            width: width,
+            height: height
+        )
     }
 }
 
@@ -138,31 +158,34 @@ struct FloatingPromptView: View {
         lines: [String],
         @ViewBuilder actions: () -> Actions
     ) -> some View {
-        HStack(alignment: .top, spacing: 14) {
+        VStack(spacing: 20) {
             Image(systemName: symbol)
-                .font(.system(size: 30, weight: .semibold))
+                .font(.system(size: 96, weight: .semibold))
                 .foregroundStyle(tint)
 
-            VStack(alignment: .leading, spacing: 6) {
-                Text(title)
-                    .font(.headline)
+            Text(title)
+                .font(.system(size: 44, weight: .bold))
 
+            VStack(spacing: 8) {
                 ForEach(lines, id: \.self) { line in
                     Text(line)
-                        .font(.callout)
+                        .font(.title2)
                         .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
-
-                HStack {
-                    actions()
-                }
-                .controlSize(.regular)
-                .padding(.top, 4)
             }
+
+            HStack(spacing: 12) {
+                actions()
+            }
+            .controlSize(.extraLarge)
+            .padding(.top, 12)
         }
-        .padding(18)
-        .frame(width: 380, alignment: .leading)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .multilineTextAlignment(.center)
+        .lineLimit(3)
+        .minimumScaleFactor(0.7)
+        .frame(maxWidth: 720)
+        .padding(48)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
     }
 }
