@@ -31,7 +31,8 @@ only needed to run the XCTest suite.
 ## How it works
 
 - Start a session from the menu bar, optionally typing what you're working on.
-  The goal lets tutorials or posts about your topic count as focused.
+  The goal lets content that's part of your task count as focused, like a
+  tutorial on your topic or a store page for something you need to buy.
 - Sessions follow the classic cycle: 25-minute focus, 5-minute break, and a
   15-minute long break after every fourth session. Lengths are adjustable
   under **Timer lengths**.
@@ -43,7 +44,10 @@ only needed to run the XCTest suite.
   entertainment, gaming, or shopping, so work tools, work chat, email, and
   learning material never pause the timer. If you set a goal, a second,
   text-only question then asks whether that content relates to it, and
-  related content counts as focused. Without a goal, those kinds of content
+  related content counts as focused. News sites, social media, and forums
+  count as related only when the goal itself is about that kind of content,
+  like writing a newsletter, so a Hacker News thread about programming still
+  pauses a "coding" session. Without a goal, those kinds of content
   always count as distractions. Keeping the goal out of the screenshot request
   also stops goals about sensitive topics, such as security work, from
   tripping Apple's safety guardrails and turning checks off.
