@@ -51,10 +51,13 @@ struct DailyStats: Codable, Equatable {
 struct ScreenCheckSchedule {
     var nextCheckAt = Date.distantFuture
     var observedWindow: FrontWindowIdentity?
+    /// A window or tab switch starts a check right away, but not this soon after the last one,
+    /// so a tab whose title keeps changing can't cause back-to-back checks.
+    var switchCheckAllowedAt = Date.distantPast
 
-    mutating func isDue(at now: Date, recoveryWindow: FrontWindowIdentity?) -> Bool {
-        if let recoveryWindow, recoveryWindow != observedWindow {
-            observedWindow = recoveryWindow
+    mutating func isDue(at now: Date, frontWindow: FrontWindowIdentity?) -> Bool {
+        if let frontWindow, frontWindow != observedWindow, now >= switchCheckAllowedAt {
+            observedWindow = frontWindow
             return true
         }
         return now >= nextCheckAt
@@ -66,6 +69,7 @@ final class FocusController: ObservableObject {
     private static let focusedCheckInterval: TimeInterval = 5
     private static let confirmingCheckInterval: TimeInterval = 2
     private static let distractedCheckInterval: TimeInterval = 5
+    private static let switchCheckGap: TimeInterval = 1
 
     private static let goalKey = "focusGoal"
     private static let durationsKey = "timerDurations"
@@ -157,7 +161,10 @@ final class FocusController: ObservableObject {
         consecutiveFailures = 0
         prompt = nil
         checkState = .waiting
-        checkSchedule = ScreenCheckSchedule(nextCheckAt: now.addingTimeInterval(2))
+        checkSchedule = ScreenCheckSchedule(
+            nextCheckAt: now.addingTimeInterval(2),
+            observedWindow: FrontWindowCapture.currentWindow
+        )
         setKeepsTimerAccurate(true)
 
         judgeAvailability = ScreenJudge.availability
@@ -302,14 +309,13 @@ final class FocusController: ObservableObject {
 
         publishTimer(at: now)
 
+        // The front window is compared every second, so switching tabs starts a check right away
+        // instead of waiting for the periodic one.
         if timer.phase == .focus,
            pauseReason != .user,
            pauseReason != .away,
            !isChecking,
-           checkSchedule.isDue(
-               at: now,
-               recoveryWindow: pauseReason == .distraction ? FrontWindowCapture.currentWindow : nil
-           ) {
+           checkSchedule.isDue(at: now, frontWindow: FrontWindowCapture.currentWindow) {
             isChecking = true
             Task { [weak self] in
                 await self?.runCheck()
@@ -453,8 +459,10 @@ final class FocusController: ObservableObject {
                 return
             }
 
-            guard try await isCurrent(snapshot, from: app),
-                  FrontWindowCapture.currentWindow == snapshot.window else {
+            // Drop the verdict if you switched apps, windows, or tabs while the model was running.
+            // Scrolling the same page keeps it, so a feed you keep scrolling is still caught.
+            guard FrontWindowCapture.currentWindow == snapshot.window else {
+                logger.info("Screen check discarded: the front window changed")
                 requestCheck(after: 0)
                 return
             }
@@ -501,19 +509,6 @@ final class FocusController: ObservableObject {
 
         logger.info("Screen check: \(verdict, privacy: .public) in \(milliseconds, privacy: .public) ms")
         return (assessment, true)
-    }
-
-    private func isCurrent(
-        _ snapshot: FrontWindowSnapshot,
-        from app: NSRunningApplication
-    ) async throws -> Bool {
-        guard let currentApp = NSWorkspace.shared.frontmostApplication,
-              currentApp.processIdentifier == app.processIdentifier,
-              let currentSnapshot = try await FrontWindowCapture.capture(of: currentApp) else {
-            return false
-        }
-
-        return snapshot.fingerprint.closelyMatches(currentSnapshot.fingerprint)
     }
 
     private func apply(_ assessment: ScreenAssessment) {
@@ -588,8 +583,10 @@ final class FocusController: ObservableObject {
 
         let backoff = pow(2, Double(min(consecutiveFailures, 4)))
         let delay = recheckRequested ? 1 : min(120, interval * backoff)
+        let now = Date()
         recheckRequested = false
-        checkSchedule.nextCheckAt = Date().addingTimeInterval(delay)
+        checkSchedule.nextCheckAt = now.addingTimeInterval(delay)
+        checkSchedule.switchCheckAllowedAt = now.addingTimeInterval(Self.switchCheckGap)
     }
 
     private func requestCheck(after delay: TimeInterval) {

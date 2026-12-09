@@ -33,8 +33,9 @@ only needed to run the XCTest suite.
 - Sessions follow the classic cycle: 25-minute focus, 5-minute break, and a
   15-minute long break after every fourth session. Lengths are adjustable
   under **Timer lengths**.
-- During focus, the frontmost window is checked about every 5 seconds and
-  shortly after you switch apps. Screen checks are off during breaks.
+- During focus, the frontmost window is checked about every 5 seconds, and
+  within about a second of switching apps, windows, or tabs. Screen checks
+  are off during breaks.
 - The model first names the kind of content on screen, without seeing your
   goal. A screen counts as a distraction only when it is social media, news,
   entertainment, gaming, or shopping, so work tools, work chat, email, and
@@ -46,9 +47,10 @@ only needed to run the XCTest suite.
   tripping Apple's safety guardrails and turning checks off.
 - After a possible distraction, the app checks again about 2 seconds later.
   Both checks must see a distraction before the timer pauses. While paused,
-  the app looks for a changed front window or tab title every second and
-  starts a check when it notices one. It still checks about every 5 seconds
-  if neither changes. A single verified focused result resumes the timer.
+  it keeps checking about every 5 seconds, and right away when the front
+  window or tab changes. A single focused result resumes the timer. A result
+  is thrown away if you switch apps, windows, or tabs before it's ready, but
+  not if you only scroll, so a feed you keep scrolling is still caught.
 - Returning to a recently checked work screen can skip another model call.
   Within a session, the last focused and distracted verdicts can be reused
   for up to a minute if the window title and visual fingerprint still match.

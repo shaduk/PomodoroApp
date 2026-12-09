@@ -119,12 +119,26 @@ final class ReturnToWorkTests: XCTestCase {
         let workWindow = FrontWindowIdentity(id: 2, title: "Document")
         var schedule = ScreenCheckSchedule(nextCheckAt: deadline, observedWindow: shop)
 
-        XCTAssertFalse(schedule.isDue(at: now, recoveryWindow: shop))
-        XCTAssertTrue(schedule.isDue(at: now, recoveryWindow: workTab))
-        XCTAssertFalse(schedule.isDue(at: now, recoveryWindow: workTab))
-        XCTAssertTrue(schedule.isDue(at: now, recoveryWindow: workWindow))
-        XCTAssertFalse(schedule.isDue(at: now, recoveryWindow: nil))
-        XCTAssertTrue(schedule.isDue(at: deadline, recoveryWindow: workWindow))
+        XCTAssertFalse(schedule.isDue(at: now, frontWindow: shop))
+        XCTAssertTrue(schedule.isDue(at: now, frontWindow: workTab))
+        XCTAssertFalse(schedule.isDue(at: now, frontWindow: workTab))
+        XCTAssertTrue(schedule.isDue(at: now, frontWindow: workWindow))
+        XCTAssertFalse(schedule.isDue(at: now, frontWindow: nil))
+        XCTAssertTrue(schedule.isDue(at: deadline, frontWindow: workWindow))
+    }
+
+    func testSwitchRightAfterACheckWaitsForTheGap() {
+        let now = Date()
+        let leetCode = FrontWindowIdentity(id: 1, title: "Two Sum - LeetCode")
+        let feed = FrontWindowIdentity(id: 1, title: "Home / X")
+        var schedule = ScreenCheckSchedule(
+            nextCheckAt: now.addingTimeInterval(5),
+            observedWindow: leetCode,
+            switchCheckAllowedAt: now.addingTimeInterval(1)
+        )
+
+        XCTAssertFalse(schedule.isDue(at: now, frontWindow: feed))
+        XCTAssertTrue(schedule.isDue(at: now.addingTimeInterval(1), frontWindow: feed))
     }
 
     func testReturningToWorkReusesOnlyAFreshMatchingAssessment() {
