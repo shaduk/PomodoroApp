@@ -131,28 +131,24 @@ struct ScreenJudge {
     }
 
     func assess(_ snapshot: FrontWindowSnapshot, goal: String) async throws -> ScreenAssessment {
-        guard let schema = Self.descriptionSchema else {
-            throw ScreenJudgeError.schemaUnavailable
+        let context = Self.context(appName: snapshot.appName, windowTitle: snapshot.windowTitle)
+
+        let description: GeneratedContent
+        do {
+            description = try await describe {
+                context
+                "Describe this screen."
+                Attachment(snapshot.image)
+            }
+        } catch let error as LanguageModelError where Self.isRejection(error) {
+            description = try await describeWithoutScreenshot(
+                appName: snapshot.appName,
+                windowTitle: snapshot.windowTitle
+            )
         }
 
-        // A fresh session per check keeps earlier screenshots out of the context. The goal stays
-        // out of this request because some goals, such as security work, trip the model's guardrails.
-        let session = LanguageModelSession(instructions: Self.descriptionInstructions)
-        let context = snapshot.windowTitle.map {
-            "Frontmost app: \(snapshot.appName). Window title: \($0)."
-        } ?? "Frontmost app: \(snapshot.appName)."
-
-        let response = try await session.respond(
-            schema: schema,
-            options: GenerationOptions(samplingMode: .greedy, maximumResponseTokens: 100)
-        ) {
-            context
-            "Describe this screen."
-            Attachment(snapshot.image)
-        }
-
-        let category = try response.content.value(String.self, forProperty: "category")
-        let activity = ((try? response.content.value(String.self, forProperty: "activity")) ?? category)
+        let category = try description.value(String.self, forProperty: "category")
+        let activity = ((try? description.value(String.self, forProperty: "activity")) ?? category)
             .trimmingCharacters(in: CharacterSet(charactersIn: " .\n"))
 
         var relatedToGoal = "no"
@@ -172,6 +168,25 @@ struct ScreenJudge {
             && !goal.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    /// The site or app name in a window title. It usually comes last, like "X" in "… / X" or
+    /// "YouTube" in "… - YouTube", and sometimes first, like "BBC News - …".
+    static func siteName(inTitle title: String) -> String? {
+        var parts = [title]
+        for separator in [" / ", " | ", " - ", " — ", " – ", " · ", " • ", " : "] {
+            parts = parts.flatMap { $0.components(separatedBy: separator) }
+        }
+
+        let names = parts
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+
+        guard names.count > 1, let first = names.first, let last = names.last else {
+            return nil
+        }
+
+        return [last, first].first { $0.count <= 30 }
+    }
+
     static func verdict(category: String, relatedToGoal: String) -> FocusVerdict {
         distractingCategories.contains(category) && relatedToGoal != "yes" ? .distracted : .focused
     }
@@ -182,6 +197,60 @@ struct ScreenJudge {
         }
 
         return false
+    }
+
+    /// Describes the screen in a fresh session, which keeps earlier screenshots out of the context.
+    /// The goal stays out of this request because some goals, such as security work, trip the
+    /// model's guardrails.
+    private func describe(@PromptBuilder _ prompt: () throws -> Prompt) async throws -> GeneratedContent {
+        guard let schema = Self.descriptionSchema else {
+            throw ScreenJudgeError.schemaUnavailable
+        }
+
+        let session = LanguageModelSession(instructions: Self.descriptionInstructions)
+        return try await session.respond(
+            schema: schema,
+            options: GenerationOptions(samplingMode: .greedy, maximumResponseTokens: 100),
+            prompt: prompt
+        ).content
+    }
+
+    /// The model sometimes refuses a screenshot, for example one full of security-related text.
+    /// The app and window title usually still tell work from a distraction. If the title is
+    /// refused too, as with a post's text in an X window, the site name in it is usually enough.
+    private func describeWithoutScreenshot(appName: String, windowTitle: String?) async throws -> GeneratedContent {
+        do {
+            return try await describeFromTitle(appName: appName, windowTitle: windowTitle)
+        } catch let error as LanguageModelError where Self.isRejection(error) {
+            guard let site = windowTitle.flatMap(Self.siteName(inTitle:)) else {
+                throw error
+            }
+
+            return try await describe {
+                "Frontmost app: \(appName). The window shows the website or app named \"\(site)\"."
+                "The screenshot is unavailable. Describe what is probably on screen from the app and site name."
+            }
+        }
+    }
+
+    private func describeFromTitle(appName: String, windowTitle: String?) async throws -> GeneratedContent {
+        try await describe {
+            Self.context(appName: appName, windowTitle: windowTitle)
+            "The screenshot is unavailable. Describe what is probably on screen from the app and window title."
+        }
+    }
+
+    private static func context(appName: String, windowTitle: String?) -> String {
+        windowTitle.map { "Frontmost app: \(appName). Window title: \($0)." } ?? "Frontmost app: \(appName)."
+    }
+
+    private static func isRejection(_ error: LanguageModelError) -> Bool {
+        switch error {
+        case .guardrailViolation, .refusal:
+            return true
+        default:
+            return false
+        }
     }
 
     /// Asks, without the screenshot, whether the described screen is about the goal's subject.

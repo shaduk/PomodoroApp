@@ -108,6 +108,14 @@ final class ScreenJudgeRuleTests: XCTestCase {
         XCTAssertFalse(ScreenJudge.needsGoalCheck(category: "shopping", goal: " \n"))
         XCTAssertFalse(ScreenJudge.needsGoalCheck(category: "work tool", goal: "Buy a standing desk"))
     }
+
+    func testSiteNameComesFromTheEndOrStartOfTheTitle() {
+        XCTAssertEqual(ScreenJudge.siteName(inTitle: "(3) Elon Musk on X: \"Starship is go for launch\" / X"), "X")
+        XCTAssertEqual(ScreenJudge.siteName(inTitle: "Rick Astley - Never Gonna Give You Up (Official Video) - YouTube"), "YouTube")
+        XCTAssertEqual(ScreenJudge.siteName(inTitle: "BBC News - Breaking news, video and the latest top stories"), "BBC News")
+        XCTAssertEqual(ScreenJudge.siteName(inTitle: "What is the scariest thing you've seen : r/AskReddit"), "r/AskReddit")
+        XCTAssertNil(ScreenJudge.siteName(inTitle: "r/popular"))
+    }
 }
 
 final class ReturnToWorkTests: XCTestCase {

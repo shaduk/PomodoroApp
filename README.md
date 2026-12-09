@@ -60,8 +60,13 @@ only needed to run the XCTest suite.
 - The panel shows today's completed sessions and focused minutes, and the last
   session's focus score.
 
-Detection is probabilistic and judges only the frontmost window. The app name
-and window title are passed to the model alongside the screenshot.
+Detection is probabilistic and judges only the frontmost window. With more
+than one display, that's the window with keyboard focus, not necessarily the
+one you're looking at. The app name and window title are passed to the model
+alongside the screenshot. If the model declines to look at a screenshot, for
+example one full of security-related text, the app judges from the app name
+and window title alone, and if it declines the title too, from the site name
+in it, such as "X" or "YouTube".
 
 ## Build and run
 
