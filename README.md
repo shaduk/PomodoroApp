@@ -46,11 +46,12 @@ only needed to run the XCTest suite.
   text-only question then asks whether that content relates to it, and
   related content counts as focused. News sites, social media, and forums
   count as related only when the goal itself is about that kind of content,
-  like writing a newsletter, so a Hacker News thread about programming still
-  pauses a "coding" session. Without a goal, those kinds of content
-  always count as distractions. Keeping the goal out of the screenshot request
-  also stops goals about sensitive topics, such as security work, from
-  tripping Apple's safety guardrails and turning checks off.
+  like writing a newsletter or reading coding blog posts, so a Hacker News
+  thread about programming still pauses a "coding" session. Without a goal,
+  those kinds of content always count as distractions. Keeping the goal out
+  of the screenshot request also stops goals about sensitive topics, such as
+  security work, from tripping Apple's safety guardrails and turning checks
+  off.
 - After a possible distraction, the app checks again about 2 seconds later.
   Both checks must see a distraction before the timer pauses. While paused,
   it keeps checking about every 5 seconds, and right away when the front

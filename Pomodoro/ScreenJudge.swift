@@ -116,7 +116,7 @@ struct ScreenJudge {
             properties: [
                 DynamicGenerationSchema.Property(
                     name: "answer",
-                    description: "yes when the goal itself is about news, social media, or online discussions",
+                    description: "yes when the goal itself is about reading or writing online content such as news, articles, blog posts, social media, or forums",
                     schema: DynamicGenerationSchema(name: "Answer", anyOf: ["yes", "no"])
                 )
             ]
@@ -278,7 +278,7 @@ struct ScreenJudge {
     /// Asks, without the screenshot, whether the described screen is about the goal's subject.
     private func relatedness(of screen: String, category: String, to goal: String) async throws -> String {
         if Self.newsAndSocialCategories.contains(category) {
-            let goalIsAboutIt = try await goalIsAboutNewsOrSocialMedia(goal)
+            let goalIsAboutIt = try await goalIsAboutOnlineContent(goal)
 
             guard goalIsAboutIt else {
                 return "no"
@@ -314,7 +314,7 @@ struct ScreenJudge {
 
     /// Asked about the goal alone, so the screen's topic can't make "coding" look like a goal
     /// about reading discussions.
-    private func goalIsAboutNewsOrSocialMedia(_ goal: String) async throws -> Bool {
+    private func goalIsAboutOnlineContent(_ goal: String) async throws -> Bool {
         guard let schema = Self.goalKindSchema else {
             throw ScreenJudgeError.schemaUnavailable
         }
@@ -354,8 +354,8 @@ struct ScreenJudge {
         """
 
     private static let goalKindInstructions = """
-        You decide whether a person's goal is itself about news, social media, or online discussions, such as reading or writing news stories, social media posts, or forum threads.
-        Goals about other work are not, even when people discuss that work online, and writing a document is not writing news.
-        Examples: goal "Write the tech newsletter" = yes. Goal "Plan our Instagram posts" = yes. Goal "Fix the payment bug" = no. Goal "Write the quarterly budget" = no. Goal "Practice guitar" = no.
+        You decide whether a person's goal is itself about reading or writing online content: news stories, articles or blog posts, social media posts, or forum threads.
+        Goals about other work are not, even when people write about that work online, and writing a document is not writing news.
+        Examples: goal "Write the tech newsletter" = yes. Goal "Read design blogs for inspiration" = yes. Goal "Plan our Instagram posts" = yes. Goal "Fix the payment bug" = no. Goal "Write the quarterly budget" = no. Goal "Practice guitar" = no.
         """
 }
