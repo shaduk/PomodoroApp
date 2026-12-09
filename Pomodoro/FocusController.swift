@@ -110,6 +110,9 @@ final class FocusController: ObservableObject {
     private var sessionID = UUID()
     private var sessionFocusLength: TimeInterval = 0
     private var assessmentCache = ScreenAssessmentCache()
+
+    /// Replaces the confirmation dialog for URL commands; tests set it.
+    var urlCommandConfirmation: ((String) -> Bool)?
     private var distractedSeconds: TimeInterval = 0
     private var distractionStartedAt: Date?
     private var nudges = 0
@@ -253,17 +256,46 @@ final class FocusController: ObservableObject {
             let goalItem = URLComponents(url: url, resolvingAgainstBaseURL: false)?
                 .queryItems?
                 .first { $0.name == "goal" }
+            let newGoal = goalItem?.value
 
-            if let newGoal = goalItem?.value {
+            let question = newGoal.map { "Start a focus session with the goal “\($0)”?" }
+                ?? "Start a focus session?"
+
+            guard confirmURLCommand(question) else {
+                return
+            }
+
+            if let newGoal {
                 goal = newGoal
             }
 
             startFocus()
         case "stop":
+            guard confirmURLCommand("Stop the current focus session?") else {
+                return
+            }
+
             stop()
         default:
             logger.error("Ignored unknown URL command")
         }
+    }
+
+    /// Any web page or app can open the URL scheme, so a command from it only runs after the
+    /// user approves it.
+    private func confirmURLCommand(_ question: String) -> Bool {
+        if let urlCommandConfirmation {
+            return urlCommandConfirmation(question)
+        }
+
+        NSApp.activate(ignoringOtherApps: true)
+
+        let alert = NSAlert()
+        alert.messageText = question
+        alert.informativeText = "Another app or web page asked Pomodoro to do this."
+        alert.addButton(withTitle: "Allow")
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn
     }
 
     // MARK: - Screen Recording permission

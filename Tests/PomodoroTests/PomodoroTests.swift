@@ -180,6 +180,28 @@ final class GoalEditTests: XCTestCase {
         XCTAssertEqual(controller.sessionGoal, "coding")
         controller.stop()
     }
+
+    @MainActor
+    func testURLCommandsOnlyRunAfterTheUserApproves() {
+        let controller = FocusController()
+        controller.goal = "my goal"
+        let url = URL(string: "com.shadkhan.pomodoro://start?goal=Browse%20Reddit")!
+
+        controller.urlCommandConfirmation = { _ in false }
+        controller.handle(url)
+        XCTAssertEqual(controller.goal, "my goal")
+        XCTAssertNotEqual(controller.phase, .focus)
+
+        controller.urlCommandConfirmation = { _ in true }
+        controller.handle(url)
+        XCTAssertEqual(controller.goal, "Browse Reddit")
+        XCTAssertEqual(controller.phase, .focus)
+
+        controller.urlCommandConfirmation = { _ in false }
+        controller.handle(URL(string: "com.shadkhan.pomodoro://stop")!)
+        XCTAssertEqual(controller.phase, .focus)
+        controller.stop()
+    }
 }
 
 final class FloatingPromptLayoutTests: XCTestCase {

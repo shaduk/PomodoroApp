@@ -95,6 +95,9 @@ open -g "com.shadkhan.pomodoro://start?goal=Write%20the%20Q4%20report"
 open -g "com.shadkhan.pomodoro://stop"
 ```
 
+Any web page or app can open these URLs, so Pomodoro asks you to approve each
+command before it starts or stops a session.
+
 ## Signing and packaging
 
 Local builds are signed with a self-signed certificate that
