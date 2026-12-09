@@ -102,6 +102,12 @@ final class ScreenJudgeRuleTests: XCTestCase {
         XCTAssertEqual(ScreenJudge.verdict(category: "work tool", relatedToGoal: "no"), .focused)
         XCTAssertEqual(ScreenJudge.verdict(category: "learning material", relatedToGoal: "no"), .focused)
     }
+
+    func testGoalCanOnlyExcuseDistractingContentWhenOneIsSet() {
+        XCTAssertTrue(ScreenJudge.needsGoalCheck(category: "shopping", goal: "Buy a standing desk"))
+        XCTAssertFalse(ScreenJudge.needsGoalCheck(category: "shopping", goal: " \n"))
+        XCTAssertFalse(ScreenJudge.needsGoalCheck(category: "work tool", goal: "Buy a standing desk"))
+    }
 }
 
 final class ReturnToWorkTests: XCTestCase {

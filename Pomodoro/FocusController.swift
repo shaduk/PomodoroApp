@@ -162,7 +162,7 @@ final class FocusController: ObservableObject {
 
         judgeAvailability = ScreenJudge.availability
         if judgeAvailability == .ready {
-            ScreenJudge.prewarm(goal: sessionGoal)
+            ScreenJudge.prewarm()
         }
 
         publishTimer(at: now)

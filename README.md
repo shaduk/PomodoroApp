@@ -35,10 +35,15 @@ only needed to run the XCTest suite.
   under **Timer lengths**.
 - During focus, the frontmost window is checked about every 5 seconds and
   shortly after you switch apps. Screen checks are off during breaks.
-- The model only names the kind of content and whether it relates to your
+- The model first names the kind of content on screen, without seeing your
   goal. A screen counts as a distraction only when it is social media, news,
-  entertainment, gaming, or shopping that doesn't relate to the goal, so work
-  tools, work chat, email, and learning material never pause the timer.
+  entertainment, gaming, or shopping, so work tools, work chat, email, and
+  learning material never pause the timer. If you set a goal, a second,
+  text-only question then asks whether that content relates to it, and
+  related content counts as focused. Without a goal, those kinds of content
+  always count as distractions. Keeping the goal out of the screenshot request
+  also stops goals about sensitive topics, such as security work, from
+  tripping Apple's safety guardrails and turning checks off.
 - After a possible distraction, the app checks again about 2 seconds later.
   Both checks must see a distraction before the timer pauses. While paused,
   the app looks for a changed front window or tab title every second and
