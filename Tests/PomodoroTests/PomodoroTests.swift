@@ -161,6 +161,19 @@ final class ReturnToWorkTests: XCTestCase {
     }
 }
 
+final class GoalEditTests: XCTestCase {
+    @MainActor
+    func testEditingTheGoalDuringFocusUpdatesTheSession() {
+        let controller = FocusController()
+        controller.goal = "doing leetcode"
+        controller.startFocus()
+        controller.goal = "coding"
+
+        XCTAssertEqual(controller.sessionGoal, "coding")
+        controller.stop()
+    }
+}
+
 final class FloatingPromptLayoutTests: XCTestCase {
     func testPromptCoversHalfTheScreenInsideTheVisibleArea() {
         let screen = CGRect(x: 0, y: 0, width: 1512, height: 982)

@@ -125,11 +125,13 @@ struct ControlPanelView: View {
         VStack(alignment: .leading, spacing: 10) {
             clock
 
-            if !controller.sessionGoal.isEmpty {
-                Label(controller.sessionGoal, systemImage: "target")
-                    .font(.callout)
-                    .lineLimit(2)
+            Label {
+                TextField("What are you working on?", text: $controller.goal)
+                    .textFieldStyle(.roundedBorder)
+            } icon: {
+                Image(systemName: "target")
             }
+            .font(.callout)
 
             focusStatus
                 .font(.callout)

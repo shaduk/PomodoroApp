@@ -90,7 +90,7 @@ enum FloatingPromptLayout {
 
 struct FloatingPromptView: View {
     let prompt: FloatingPrompt?
-    let controller: FocusController
+    @ObservedObject var controller: FocusController
 
     var body: some View {
         switch prompt {

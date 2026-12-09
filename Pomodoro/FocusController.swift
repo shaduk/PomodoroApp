@@ -80,6 +80,7 @@ final class FocusController: ObservableObject {
     @Published var goal: String {
         didSet {
             UserDefaults.standard.set(goal, forKey: Self.goalKey)
+            applyGoalToSession()
         }
     }
 
@@ -221,6 +222,19 @@ final class FocusController: ObservableObject {
         }
 
         prompt = nil
+    }
+
+    /// A goal edited during focus applies right away. Cached verdicts were judged against the
+    /// old goal, so they're dropped.
+    private func applyGoalToSession() {
+        let newGoal = goal.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        guard timer.phase == .focus, newGoal != sessionGoal else {
+            return
+        }
+
+        sessionGoal = newGoal
+        assessmentCache = ScreenAssessmentCache()
     }
 
     func refresh() {
