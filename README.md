@@ -7,6 +7,8 @@ media, news, video, games, or shopping that isn't related to what you said you
 are working on, the timer pauses and a "Back to work?" card covers at least
 half the screen. The timer resumes as soon as you're back on task.
 
+![Starting a focus session for "doing leetcode", scrolling X, and getting paused with a "Back to work?" card](docs/demo.gif)
+
 ## Privacy
 
 - Screenshots are judged on this Mac by Apple's on-device model.
